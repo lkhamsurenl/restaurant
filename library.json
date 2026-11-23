@@ -269,6 +269,57 @@
       "zip": "96816"
     },
     {
+      "added": "2026-11-22",
+      "address": "1232 Waimanu St",
+      "boycott": false,
+      "city": "Honolulu",
+      "cuisine": [],
+      "dishes": [],
+      "lat": 21.2937418,
+      "location_source": "manual",
+      "lon": -157.8481649,
+      "name": "Sanuki Udon Ren Hawaii",
+      "notes": "Really good udon shop - authentic Japanese udon. Food was amazing and not too heavy. Short wait even on a weekend.",
+      "permanently_closed": false,
+      "rating": 5,
+      "ratings": {
+        "food": 5,
+        "service": 4
+      },
+      "state": "Hawaii",
+      "status": "visited",
+      "tags": [],
+      "zip": "96814"
+    },
+    {
+      "added": "2026-11-22",
+      "address": "330 Coral St",
+      "amenity": "restaurant",
+      "boycott": false,
+      "city": "Honolulu",
+      "cuisine": [
+        "seafood"
+      ],
+      "dishes": [],
+      "lat": 21.2979757,
+      "location_source": "manual",
+      "lon": -157.8610614,
+      "name": "The Boiling Crab",
+      "notes": "The food tastes amazing and the workers are super friendly, but something about the sauce or how they cook it upsets my stomach every time, so we stopped going. Super tasty though.",
+      "osm_id": 11147395930,
+      "osm_type": "node",
+      "permanently_closed": false,
+      "rating": 3,
+      "ratings": {
+        "food": 5,
+        "service": 5
+      },
+      "state": "Hawaii",
+      "status": "visited",
+      "tags": [],
+      "zip": "96813"
+    },
+    {
       "added": "2026-09-22",
       "address": "223 Saratoga Rd",
       "boycott": false,
@@ -369,6 +420,28 @@
       "zip": "96707"
     },
     {
+      "added": "2026-11-22",
+      "address": "91-710 Farrington Hwy",
+      "boycott": false,
+      "city": "Kapolei",
+      "cuisine": [],
+      "dishes": [],
+      "lat": 21.4103636,
+      "location_source": "manual",
+      "lon": -158.176202,
+      "name": "Supa Thai",
+      "notes": "High quality Thai food. We come here often; food quality is consistently good. We usually get takeout rather than dine in.",
+      "permanently_closed": false,
+      "rating": 4,
+      "ratings": {
+        "food": 4
+      },
+      "state": "Hawaii",
+      "status": "visited",
+      "tags": [],
+      "zip": "96707"
+    },
+    {
       "added": "2026-09-23",
       "address": "590 Farrington Highway",
       "boycott": true,
@@ -386,6 +459,30 @@
       "ratings": {
         "food": 5,
         "service": 5
+      },
+      "state": "Hawaii",
+      "status": "visited",
+      "tags": [],
+      "zip": "96707"
+    },
+    {
+      "added": "2026-11-22",
+      "address": "91-5431 Kapolei Pkwy #501",
+      "boycott": false,
+      "city": "Kapolei",
+      "cuisine": [],
+      "dishes": [
+        "wet burrito"
+      ],
+      "lat": 21.3296202,
+      "location_source": "manual",
+      "lon": -158.0952882,
+      "name": "Taqueria El Ranchero",
+      "notes": "Good quality Mexican food. We really like their wet burritos. Usually takeout rather than dine in.",
+      "permanently_closed": false,
+      "rating": 4,
+      "ratings": {
+        "food": 4
       },
       "state": "Hawaii",
       "status": "visited",

@@ -16,8 +16,11 @@ from __future__ import annotations
 
 import datetime as dt
 import difflib
+import getpass
+import os
+import subprocess
 
-import anthropic
+from openai import OpenAI
 
 from . import candidates as candidates_mod
 from . import overpass, store
@@ -37,7 +40,7 @@ from .models import (
     fold,
 )
 
-MODEL = "claude-opus-5"
+MODEL = "deepseek/deepseek-v4.1-flash-1214"
 
 # How far out counts as "near the target" for the local-history section. Three
 # times the search radius: you want what was rated on this island, not what was
@@ -148,10 +151,99 @@ def _token_budget(count: int) -> int:
     Has to scale with the ask. Each recommendation costs roughly 435 output tokens
     - reason, avoids, dish and diet_fit are all prose - so a fixed 16,000 was fine
     for eight picks and silently short for fifty, which need about 21,700 before
-    any thinking at all. Adaptive thinking draws from the same allowance, hence the
+    any thinking at all. Reasoning tokens draw from the same allowance, hence the
     flat headroom on top.
     """
     return min(64_000, 8_000 + count * 700)
+
+
+KEYCHAIN_SERVICE = "OPENROUTER_API_KEY"
+
+
+def _keychain_account() -> str:
+    """The account name used for the Keychain item: the login user."""
+    return os.environ.get("USER") or getpass.getuser()
+
+
+def _keychain_key() -> str | None:
+    """Read the OpenRouter key from the macOS Keychain, if present.
+
+    Matches the convention in ~/.zshrc, which loads every API key with:
+        security find-generic-password -a "$USER" -s OPENROUTER_API_KEY -w
+
+    Returns None on any failure (not macOS, item missing, user denied access),
+    so the caller can fall back to the environment variable or a clear error.
+    """
+    try:
+        result = subprocess.run(
+            [
+                "security", "find-generic-password",
+                "-s", KEYCHAIN_SERVICE,
+                "-a", _keychain_account(),
+                "-w",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return None
+    if result.returncode != 0:
+        return None
+    key = result.stdout.strip()
+    return key or None
+
+
+def _client() -> OpenAI:
+    """OpenRouter client, configured from the environment or macOS Keychain.
+
+    Precedence: OPENROUTER_API_KEY in the environment (useful for CI or a
+    one-off override), then the Keychain item. The key is never written to a
+    file in the repo.
+    """
+    api_key = os.environ.get("OPENROUTER_API_KEY", "").strip() or _keychain_key()
+    if not api_key:
+        raise RuntimeError(
+            "No OpenRouter API key found. Create one at "
+            "https://openrouter.ai/keys, then either export it:\n\n"
+            "    export OPENROUTER_API_KEY=sk-or-...\n\n"
+            "or store it in the macOS Keychain:\n\n"
+            f"    security add-generic-password -s {KEYCHAIN_SERVICE} "
+            f'-a "$USER" -w\n'
+        )
+    return OpenAI(base_url="https://openrouter.ai/api/v1", api_key=api_key)
+
+
+def _strict_schema(schema: dict) -> dict:
+    """Make a Pydantic JSON schema acceptable to strict structured outputs.
+
+    OpenAI-style strict mode requires every object to set
+    `additionalProperties: false` and list every property in `required`.
+    Pydantic omits both for fields with defaults, so add them here. Nullable
+    fields stay nullable - they are required to be *present*, not non-null.
+    """
+    if isinstance(schema, dict):
+        if schema.get("type") == "object" or "properties" in schema:
+            schema["additionalProperties"] = False
+            schema["required"] = list(schema.get("properties", {}).keys())
+        for value in schema.values():
+            _strict_schema(value)
+    elif isinstance(schema, list):
+        for item in schema:
+            _strict_schema(item)
+    return schema
+
+
+def _response_format() -> dict:
+    """Structured-output request body for the RecommendationList schema."""
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "recommendations",
+            "strict": True,
+            "schema": _strict_schema(RecommendationList.model_json_schema()),
+        },
+    }
 
 
 def attribute_profile(library: Library, domain: Domain) -> list[str]:
@@ -442,18 +534,12 @@ def generate(
     profile = build_profile(library, target, domain)
     listing = candidates_mod.serialize(shortlist, target, radius_used_m, pool)
 
-    client = anthropic.Anthropic()
-    # Streamed rather than a plain parse: asking for fifty picks needs a
-    # max_tokens large enough that the SDK refuses to run it unstreamed, because a
-    # single response could outlast the HTTP timeout. `messages.stream` takes the
-    # same `output_format`, and `get_final_message()` returns the parsed result
-    # once the whole response has arrived - nothing here consumes it incrementally.
-    with client.messages.stream(
+    client = _client()
+    response = client.chat.completions.create(
         model=MODEL,
         max_tokens=_token_budget(count),
-        thinking={"type": "adaptive"},
-        system=system_prompt(domain),
         messages=[
+            {"role": "system", "content": system_prompt(domain)},
             {
                 "role": "user",
                 "content": (
@@ -465,15 +551,17 @@ def generate(
                         else "Every pick must come from CANDIDATES; no off-list picks."
                     )
                 ),
-            }
+            },
         ],
-        output_format=RecommendationList,
-    ) as stream:
-        response = stream.get_final_message()
+        response_format=_response_format(),
+        # OpenRouter-specific: high reasoning effort for the DeepSeek model.
+        extra_body={"reasoning_effort": "high"},
+    )
 
-    if response.stop_reason == "refusal":
-        raise RuntimeError(f"The model declined this request: {response.stop_details}")
-    if response.stop_reason == "max_tokens":
+    choice = response.choices[0]
+    if choice.finish_reason == "content_filter":
+        raise RuntimeError("The model declined this request (content filter).")
+    if choice.finish_reason == "length":
         # Otherwise this surfaces as a short or malformed list and looks like the
         # model simply had less to say.
         raise RuntimeError(
@@ -481,8 +569,17 @@ def generate(
             "Ask for fewer with --count, or raise the budget in _token_budget()."
         )
 
+    content = choice.message.content or ""
+    try:
+        parsed = RecommendationList.model_validate_json(content)
+    except Exception as exc:
+        raise RuntimeError(
+            f"Model returned output that did not match the schema: {exc}\n"
+            f"Raw content: {content[:500]}"
+        ) from exc
+
     verified, dropped = _verify(
-        response.parsed_output.recommendations, library, shortlist, target, off_list
+        parsed.recommendations, library, shortlist, target, off_list
     )
 
     result = Recommendations(
@@ -495,7 +592,15 @@ def generate(
         recommendations=verified,
         dropped=dropped,
     )
-    return result, response.usage
+    return result, _Usage(response.usage)
+
+
+class _Usage:
+    """Normalize OpenAI-style usage to the input/output names the CLI prints."""
+
+    def __init__(self, usage) -> None:
+        self.input_tokens = getattr(usage, "prompt_tokens", 0) or 0
+        self.output_tokens = getattr(usage, "completion_tokens", 0) or 0
 
 
 def _hydrate(

@@ -5,7 +5,7 @@ description = "Track the restaurants you loved and get recommendations grounded 
 # 3.11, not 3.10: StrEnum landed in 3.11. The system default here is 3.9.
 requires-python = ">=3.11"
 dependencies = [
-    "anthropic>=0.40",
+    "openai>=1.0",
     "pydantic>=2.0",
     "httpx",
     "jinja2",

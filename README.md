@@ -4,7 +4,7 @@ Track the restaurants you've eaten at, and get recommendations reasoned from wha
 actually said about them.
 
 Your library is a single `library.json` in this repo — plain text, easy to diff, easy to
-hand-edit. Recommendations come from Claude reading your notes about *why* a place landed,
+hand-edit. Recommendations come from an LLM reading your notes about *why* a place landed,
 then choosing from a list of real venues pulled from OpenStreetMap near wherever you're
 asking about.
 
@@ -108,8 +108,23 @@ The model dropped it once the constraint was stated.
 ```bash
 python3.11 -m venv .venv          # 3.11+; the repo uses StrEnum
 .venv/bin/pip install -e .
-export ANTHROPIC_API_KEY=sk-ant-...
 export RESTAURANT_CONTACT_EMAIL=you@example.com
+```
+
+The OpenRouter key can live in the macOS Keychain instead of your shell profile.
+Store it once (you'll be prompted for the key, so it never lands in shell history):
+
+```bash
+security add-generic-password -s OPENROUTER_API_KEY -a "$USER" -w
+```
+
+`recommend` checks `OPENROUTER_API_KEY` first, then the Keychain item, so an
+environment variable still works as a one-off override. To update or remove the
+stored key:
+
+```bash
+security add-generic-password -s OPENROUTER_API_KEY -a "$USER" -w -U   # update
+security delete-generic-password -s OPENROUTER_API_KEY -a "$USER"       # remove
 ```
 
 `RESTAURANT_CONTACT_EMAIL` is **required**, not optional. OpenStreetMap's usage policy makes
@@ -309,7 +324,7 @@ To check whether a prompt change actually helped, run `--dry-run` twice — once
 once with your low-rated places removed from the profile — and compare. If the two look the
 same, the avoid-list isn't influencing anything, however convincing the `avoids` text sounds.
 
-Costs roughly $0.05 per `recommend` run on Claude Opus 5.
+Costs roughly $0.01 per `recommend` run on DeepSeek V4.1 Flash 1214 via OpenRouter.
 
 ## Notes
 

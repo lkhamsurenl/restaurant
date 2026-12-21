@@ -69,10 +69,9 @@ class Restaurant(BaseModel):
     ratings: dict[str, int] = Field(default_factory=dict)
     """Per-attribute scores, 1-5, all higher-is-better.
 
-    A plain mapping rather than fixed fields, because the axes depend on what is
-    being judged: a restaurant is scored on food and quiet, a matcha spot on the
-    quality of the tea and whether it is prepared properly. The domain owns the
-    valid keys and validates them; see `domains.py`.
+    A plain mapping rather than fixed fields, because the axes are configuration
+    rather than schema: a restaurant is scored on food, vibe, quiet, service and
+    value. The valid keys live in `config.py` and are validated on add.
 
     Every score is optional and a blank is not a zero. These capture dimensions
     that recur often enough to compare - anything idiosyncratic stays in `notes`,

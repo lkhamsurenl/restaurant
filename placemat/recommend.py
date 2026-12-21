@@ -153,8 +153,12 @@ def _token_budget(count: int) -> int:
     for eight picks and silently short for fifty, which need about 21,700 before
     any thinking at all. Reasoning tokens draw from the same allowance, hence the
     flat headroom on top.
+
+    The headroom is generous because high reasoning effort on a dense candidate
+    list (a big city shortlist) can spend 15,000 tokens thinking before writing
+    anything - a 10-pick run in Manhattan hit that ceiling at the old 8,000 base.
     """
-    return min(64_000, 8_000 + count * 700)
+    return min(64_000, 16_000 + count * 700)
 
 
 KEYCHAIN_SERVICE = "OPENROUTER_API_KEY"

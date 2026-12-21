@@ -10,10 +10,9 @@ import json
 from datetime import date
 from pathlib import Path
 
+from .config import LIBRARY_PATH
 from .geo import haversine_km
 from .models import Library, Restaurant, Status, fold
-
-LIBRARY_PATH = Path("library.json")  # the restaurants domain; others pass their own
 
 
 def load(path: Path = LIBRARY_PATH) -> Library:

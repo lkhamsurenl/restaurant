@@ -10,7 +10,7 @@ from pathlib import Path
 
 from jinja2 import Template
 
-from . import basemap
+from . import basemap, config
 from .geo import Viewport, osm_element_url, osm_point_url, scale_bar_km
 from .models import Library, LocationSource, Recommendations, Restaurant, Status, fold
 
@@ -427,9 +427,8 @@ def render(
     library: Library,
     recs: Recommendations | None = None,
     output_dir: Path = OUTPUT_DIR,
-    title: str = "Where We've Eaten",
+    title: str = config.PAGE_TITLE,
     limit: int | None = 20,
-    filename: str = "index.html",
 ) -> Path:
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -496,11 +495,10 @@ def render(
             else "Diet"
         ),
     )
-    output = output_dir / filename
+    output = output_dir / "index.html"
     output.write_text(html, encoding="utf-8")
-    if filename == "index.html":
-        # Only the restaurants page feeds the blog's homepage; matcha stays a side page.
-        _write_recent(library, anchor_of, len(by_city), output_dir / "recent.json")
+    # The page feeds the blog's homepage.
+    _write_recent(library, anchor_of, len(by_city), output_dir / "recent.json")
     return output
 
 

@@ -23,8 +23,7 @@ import subprocess
 from openai import OpenAI
 
 from . import candidates as candidates_mod
-from . import overpass, store
-from .domains import Domain
+from . import config, overpass, store
 from .geo import haversine_km
 from .models import (
     Candidate,
@@ -129,19 +128,12 @@ target area. Stay within the off-list budget given in the request, and use it on
 when you are confident the place exists and is still open."""
 
 
-def system_prompt(domain: Domain) -> str:
-    """Compose the prompt for one domain.
-
-    Built once per run rather than kept as a constant, because three things vary
-    with what is being judged: what the subject actually is, which attribute names
-    the scores use, and the specific way the tags mislead in that domain. The rest
-    - how to read ratings, the dealbreaker, the off-list budget - is the same
-    whether the outing is dinner or a cup of tea.
-    """
+def system_prompt() -> str:
+    """Compose the system prompt from the restaurant configuration."""
     return _SYSTEM_TEMPLATE.format(
-        subject=domain.subject,
-        attributes=", ".join(domain.attribute_keys),
-        tag_caveat=domain.tag_caveat,
+        subject=config.SUBJECT,
+        attributes=", ".join(config.ATTRIBUTE_KEYS),
+        tag_caveat=config.TAG_CAVEAT,
     )
 
 
@@ -250,7 +242,7 @@ def _response_format() -> dict:
     }
 
 
-def attribute_profile(library: Library, domain: Domain) -> list[str]:
+def attribute_profile(library: Library) -> list[str]:
     """Describe how this eater uses the attribute scores, and what sinks a place.
 
     This is what the structured scores buy that a note cannot. Two things fall out
@@ -278,7 +270,7 @@ def attribute_profile(library: Library, domain: Domain) -> list[str]:
 
     lines: list[str] = []
     averages: dict[str, tuple[float, int]] = {}
-    for attribute in domain.attribute_keys:
+    for attribute in config.ATTRIBUTE_KEYS:
         scores = [
             r.ratings[attribute] for r in rated if attribute in r.ratings
         ]
@@ -302,7 +294,7 @@ def attribute_profile(library: Library, domain: Domain) -> list[str]:
     good = [r for r in rated if r.rating >= 4]
     poor = [r for r in rated if r.rating <= 3]
     gaps: list[tuple[float, str, str]] = []
-    for attribute in domain.attribute_keys:
+    for attribute in config.ATTRIBUTE_KEYS:
         poor_scores = [r.ratings[attribute] for r in poor if attribute in r.ratings]
         good_scores = [r.ratings[attribute] for r in good if attribute in r.ratings]
         if not poor_scores:
@@ -370,7 +362,7 @@ def _format(
     return line
 
 
-def build_profile(library: Library, target: Target, domain: Domain) -> str:
+def build_profile(library: Library, target: Target) -> str:
     """Serialize the library into global taste, local history, and suppression lists.
 
     A place appears in exactly one section. Local entries are omitted from the
@@ -427,7 +419,7 @@ def build_profile(library: Library, target: Target, domain: Domain) -> str:
                 f"# {len(local)} more are near the target and appear under "
                 "LOCAL HISTORY instead."
             )
-        sections.extend(_format(r, order=domain.attribute_keys) for r, _ in globals_)
+        sections.extend(_format(r, order=config.ATTRIBUTE_KEYS) for r, _ in globals_)
     elif local:
         # Everything they have rated is near this target - common for someone
         # asking about their own area. Saying "(none rated yet)" here would read as
@@ -448,7 +440,7 @@ def build_profile(library: Library, target: Target, domain: Domain) -> str:
             f"{target.label} ({len(local)} places)",
             "# This is the sharper signal for this request: these are the actual "
             "options here.",
-            *(_format(r, d, order=domain.attribute_keys) for r, d in local),
+            *(_format(r, d, order=config.ATTRIBUTE_KEYS) for r, d in local),
         ]
     else:
         sections += [
@@ -489,7 +481,7 @@ def build_profile(library: Library, target: Target, domain: Domain) -> str:
             ),
         ]
 
-    attributes = attribute_profile(library, domain)
+    attributes = attribute_profile(library)
     if attributes:
         sections += ["", *attributes]
 
@@ -508,7 +500,6 @@ def build_profile(library: Library, target: Target, domain: Domain) -> str:
 def generate(
     library: Library,
     target: Target,
-    domain: Domain,
     shortlist: list[Candidate],
     radius_used_m: int,
     pool: int,
@@ -524,18 +515,18 @@ def generate(
     ]
     if not liked:
         raise ValueError(
-            f"No {domain.plural} rated 4 or 5 yet. Add some with "
-            f'`{domain.name} add "<name>" --address "..." --rating 5` before '
+            "No restaurants rated 4 or 5 yet. Add some with "
+            '`eats add "<name>" --address "..." --rating 5` before '
             "asking for recommendations."
         )
     if not shortlist:
         raise ValueError(
             f"No candidate venues found near {target.label}. Try a wider "
             f"--radius-km, or --kind to widen the venue types "
-            f"(currently: {', '.join(domain.kinds)})."
+            f"(currently: {', '.join(config.KINDS)})."
         )
 
-    profile = build_profile(library, target, domain)
+    profile = build_profile(library, target)
     listing = candidates_mod.serialize(shortlist, target, radius_used_m, pool)
 
     client = _client()
@@ -543,7 +534,7 @@ def generate(
         model=MODEL,
         max_tokens=_token_budget(count),
         messages=[
-            {"role": "system", "content": system_prompt(domain)},
+            {"role": "system", "content": system_prompt()},
             {
                 "role": "user",
                 "content": (
